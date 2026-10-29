@@ -1,0 +1,1 @@
+ALTER TABLE "blog" ADD COLUMN "tags" text[] DEFAULT '{}' NOT NULL;

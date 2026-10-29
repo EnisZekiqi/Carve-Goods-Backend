@@ -1,0 +1,1 @@
+ALTER TABLE "admin_verification" ALTER COLUMN "admin_uuid" SET DATA TYPE uuid;
