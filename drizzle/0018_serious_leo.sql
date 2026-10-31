@@ -1,0 +1,1 @@
+ALTER TABLE "admin" ADD COLUMN "updated_at" timestamp DEFAULT now() NOT NULL;

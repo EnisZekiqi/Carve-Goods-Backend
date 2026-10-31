@@ -142,4 +142,92 @@ export class AdminService {
       token,
     };
   }
+  static async getUsers(page:number,limit:number,search:string,sortBy:string,) {
+    const offset = (page - 1 )*limit
+    const users = await AdminRepository.getAllUsers(offset,limit,search,sortBy);
+    const safeUsers = users.user.map(({ password, ...user }) => user);
+    return {
+      users: safeUsers,
+      total:users.total,
+      page,
+      limit,
+      totalPages:Math.ceil(users.total / limit)
+    };
+  }
+  static async getAdmin(adminId:string){
+    const admin = await AdminRepository.getAdmin(adminId);
+    const { password: _password, ...safeAdmin } = admin;
+    return safeAdmin;
+  }
+  static async editEmail(adminId:string,currentPassword:string,newEmail:string){
+    const admin = await AdminRepository.findById(adminId)
+    if (!admin) {
+      throw new AdminAuthError("Invalid or expired verification code.", 401);
+    }
+    const passwordResult = await verifyPassword(currentPassword, admin.password);
+    if (!passwordResult.valid) {
+      throw new AdminAuthError("Invalid email or password.", 401);
+    }
+    const cooldownMs = 5 * 24 * 60 * 60 * 1000;
+    const cooldownFinished =
+      Date.now() - admin.updatedAt.getTime() >= cooldownMs;
+
+    if (!cooldownFinished) {
+      throw new AdminAuthError(
+    "You can only change your email every 5 days.",
+    429
+     );
+    }
+    const insert = await AdminRepository.editEmail(adminId,newEmail)
+    return insert
+  }
+  static async editPassword(adminId:string,currentPassword:string,newPassword:string){
+    const admin = await AdminRepository.findById(adminId)
+    if (!admin) {
+       throw new AdminAuthError("Invalid or expired verification code.", 401)
+    }
+     const passwordResult = await verifyPassword(currentPassword, admin.password);
+    if (!passwordResult.valid) {
+      throw new AdminAuthError("Invalid email or password.", 401);
+    }
+    const cooldownMs = 5 * 24 * 60 * 60 * 1000;
+        const cooldownFinished =
+      !admin.passwordUpdatedAt ||
+      Date.now() - admin.passwordUpdatedAt.getTime() >= cooldownMs;
+
+    if (!cooldownFinished) {
+      throw new AdminAuthError(
+        "You can only change your password every 5 days.",
+        429
+      );
+}
+    const insert = await AdminRepository.editPassword(adminId,await hashPassword(newPassword))
+    return insert
+  }
+  static async getDashboard(adminId:string){
+    const admin = await AdminRepository.findById(adminId)
+    if (!admin) {
+       throw new AdminAuthError("Invalid or expired verification code.", 401)
+    }
+     const { password: _password, ...safeAdmin } = admin;
+
+    //line 2 of getting the information ///
+
+    const emails = await AdminRepository.getEmails()
+    const [totalUsers, totalPendingUsers, totalProducts,totalOrders] =
+    await Promise.all([
+      AdminRepository.countUsers(),
+      AdminRepository.countPendingUsers(),
+      AdminRepository.countProducts(),
+      AdminRepository.countOrders()
+    ]);
+
+    return {
+      safeAdmin,
+      emails,
+      stats:{
+        totalUsers,totalPendingUsers,totalProducts,totalOrders
+      }
+    }
+  }
 }

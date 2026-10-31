@@ -127,6 +127,20 @@
       "when": 1793116878187,
       "tag": "0017_nappy_giant_girl",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1793380025210,
+      "tag": "0018_serious_leo",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1793386608540,
+      "tag": "0019_mature_boomer",
+      "breakpoints": true
     }
   ]
 }

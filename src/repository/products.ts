@@ -260,8 +260,13 @@ static async getCategories(){
   }).from(categories).leftJoin(products,eq(categories.id,products.categoryId)).groupBy(categories.id)
 }
 static async sendEmail(name:string,email:string){
+  const findEmail = await db.select().from(contacts).where(eq(contacts.email, email));
+  if (findEmail.length > 0) {
+    throw new Error("Email already exists. Please try a different one.");
+  }
   return db.insert(contacts).values({uuid:randomUUID(), name, email }).returning()
 }
+
 static async makeReview(userId:string,productId:string,rating:number){
   return db.insert(reviews).values({
     id: randomUUID(),

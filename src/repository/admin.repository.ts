@@ -1,6 +1,7 @@
-import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, sql,ilike,or,asc ,count} from "drizzle-orm";
 import { db } from "../db";
 import { admin, adminVerification } from "../db/adminSchema";
+import {contacts, orders, pending_users, products, users} from "../db/schema";
 
 const MAX_OTP_ATTEMPTS = 5;
 
@@ -9,7 +10,10 @@ export class AdminRepository {
     const result = await db.select().from(admin).where(eq(admin.email, email)).limit(1);
     return result[0] ?? null;
   }
-
+  static async findById(adminId:string){
+    const result = await db.select().from(admin).where(eq(admin.uuid,adminId)).limit(1)
+    return result[0]?? null
+  }
   static async updatePassword(adminUuid: string, password: string): Promise<void> {
     await db.update(admin).set({ password }).where(eq(admin.uuid, adminUuid));
   }
@@ -73,4 +77,76 @@ export class AdminRepository {
   static async deleteVerification(id: string): Promise<void> {
     await db.delete(adminVerification).where(eq(adminVerification.id, id));
   }
+
+  static async getAllUsers(offset: number, limit: number, search: string, sortBy: string) {
+   const term = search.trim()
+   const filters = []
+   if (term){
+    filters.push(
+      or(
+      ilike(users.name, `%${term}%`),
+    ),
+    )
+   }
+    const where = filters.length ? and(...filters) : undefined;
+   const sortName = sortBy === 'asc' ? asc(users.name) :desc(users.name)
+  
+   const [user,countRows]=await Promise.all([
+        db.select().from(users).where(where).limit(limit || 10).offset(offset || 0).orderBy(sortName)
+        ,db
+        .select({ total: count() })
+        .from(users)
+        .where(where),
+   ])
+   return{
+    user,
+    total:countRows[0].total
+   }
+  }
+  static async getAdmin(adminId:string){
+    const result = await db.select().from(admin).where(eq(admin.uuid,adminId))
+    return result[0] ?? null;
+  }
+ static async editEmail(adminId: string, newEmail: string) {
+  const [result] = await db
+    .update(admin)
+    .set({ email: newEmail ,
+       updatedAt: new Date()
+    })
+    .where(eq(admin.uuid, adminId))
+    .returning();
+
+  return result;
+}
+static async editPassword(adminId:string,newPassword:string){
+  const [result] = await db.update(admin).set({password:newPassword,passwordUpdatedAt:new Date()}).where(eq(admin.uuid,adminId)).returning()
+  return result
+}
+static async getEmails(){
+  return db.select().from(contacts).limit(5).orderBy(asc(contacts.name))
+}
+static async countUsers(){
+  const [result]= await db.select({
+    total:count()
+  }).from(users)
+  return result.total
+}
+static async countPendingUsers(){
+  const [result] = await db.select({
+    total:count()
+  }).from(pending_users)
+  return result.total
+}
+static async countProducts(){
+  const [result]= await db.select({
+    total:count()
+  }).from(products)
+  return result.total
+}
+static async countOrders(){
+  const[result] = await db.select({
+    total:count()
+  }).from(orders)
+  return result.total
+}
 }

@@ -7,6 +7,12 @@ uuid: uuid('uuid').notNull().primaryKey(),
   password: text('password').notNull(),
   role:text('role').notNull(),
   createdAt: timestamp('created_at').defaultNow(),
+   updatedAt: timestamp('updated_at', {
+    withTimezone: true,
+  }).defaultNow().notNull(),
+  passwordUpdatedAt: timestamp('password_updated_at', {
+    withTimezone: true,
+  }),
 })
 
 export const adminVerification = pgTable('admin_verification', {
