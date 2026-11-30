@@ -42,7 +42,6 @@ export class AdminRepository {
         eq(adminVerification.adminUuid, adminUuid),
         isNull(adminVerification.consumedAt),
         gt(adminVerification.expiresAt, new Date()),
-        sql`${adminVerification.attempts} < ${MAX_OTP_ATTEMPTS}`,
       ))
       .orderBy(desc(adminVerification.createdAt))
       .limit(1);
@@ -50,15 +49,21 @@ export class AdminRepository {
     return result[0] ?? null;
   }
 
-  static async recordFailedVerificationAttempt(id: string): Promise<void> {
-    await db.update(adminVerification)
-      .set({ attempts: sql`${adminVerification.attempts} + 1` })
-      .where(and(
-        eq(adminVerification.id, id),
-        isNull(adminVerification.consumedAt),
-        sql`${adminVerification.attempts} < ${MAX_OTP_ATTEMPTS}`,
-      ));
-  }
+  static async recordFailedVerificationAttempt(
+  id: string
+): Promise<number | null> {
+  const [result] = await db
+    .update(adminVerification)
+    .set({ attempts: sql`${adminVerification.attempts} + 1` })
+    .where(and(
+      eq(adminVerification.id, id),
+      isNull(adminVerification.consumedAt),
+      sql`${adminVerification.attempts} < ${MAX_OTP_ATTEMPTS}`,
+    ))
+    .returning({ attempts: adminVerification.attempts });
+
+  return result?.attempts ?? null;
+}
 
   static async consumeVerification(id: string): Promise<boolean> {
     const result = await db.update(adminVerification)
@@ -148,5 +153,33 @@ static async countOrders(){
     total:count()
   }).from(orders)
   return result.total
+}
+static async getAllProducts(offset:number,limit:number,search:string){
+  const term = search.trim()
+  const filters = []
+  if (term){
+   filters.push(
+     or(
+     ilike(products.name, `%${term}%`),
+   ),
+   )
+  }
+  const where = filters.length ? and(...filters) : undefined;
+  const [product,countRows]=await Promise.all([
+       db.select().from(products).where(where).limit(limit || 10).offset(offset || 0)
+        ,db.select({ total: count() }).from(products).where(where),
+  ])
+  return{
+   product,
+   total:countRows[0].total
+  }
+}
+static async editProduct(name:string,description:string,price:string,stock:number,productId:string){
+  const [result] = await db.update(products).set({name,description,price,stock,updatedAt:new Date()}).where(eq(products.id,productId)).returning()
+  return result
+}
+static async deleteProduct(productId:string){
+  const [result] = await db.delete(products).where(eq(products.id,productId)).returning()
+  return result
 }
 }

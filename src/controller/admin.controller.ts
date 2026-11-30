@@ -38,6 +38,11 @@ export class AdminController { ///DemoAdmin!123  admin.one@example.test
 
   static async verifyLogin(req: Request, res: Response): Promise<void> {
     try {
+      const verifyToken = req.cookies?.verifyToken;
+      if (!verifyToken) {
+        res.status(401).json({ error: "Verification token is missing." });
+        return;
+      }
       const { email, code } = req.body as {
         email?: unknown;
         code?: unknown;
@@ -53,6 +58,8 @@ export class AdminController { ///DemoAdmin!123  admin.one@example.test
       }
 
       const result = await AdminService.verifyLogin(email, code);
+
+      
       const isProduction = process.env.NODE_ENV === "production";
       res.cookie("adminToken", result.token, {
         httpOnly: true,
@@ -74,6 +81,14 @@ export class AdminController { ///DemoAdmin!123  admin.one@example.test
       });
     } catch (error) {
       if (error instanceof AdminAuthError) {
+         if (error.clearVerificationCookie) {
+          res.clearCookie("verifyToken", {
+            httpOnly: true,
+            sameSite: "strict",
+            secure: process.env.NODE_ENV === "production",
+            path: "/",
+          });
+        }
         res.status(error.statusCode).json({ error: error.message });
         return;
       }
@@ -254,6 +269,77 @@ export class AdminController { ///DemoAdmin!123  admin.one@example.test
       })
     } catch (error) {
        res.status(500).json({ error: "Internal Server Error" });
+    }
+  }
+  static async getProducts(req:Request,res:Response){
+    try{
+      const adminId = req.user?.id
+      const page = parseInt(req.query.page as string,10) || 1
+      const limit = parseInt(req.query.limit as string, 10) || 10;
+      const search = (req.query.search as string) || '';
+       if (!adminId) {
+        res.status(400).json({error:'Unathorised '})
+        return
+      }
+      const result = await AdminService.getProducts(page,limit,search)
+      res.status(200).json({
+        message:'Products retrived successfully',
+        result
+      })
+    }catch(error){
+       res.status(500).json({ error: "Internal Server Error" }); 
+    }
+  }
+  static async editProduct(req:Request,res:Response){
+    try{
+      const adminId = req.user?.id
+      const productId = req.params.productId
+      const { name, description, price,stock } = req.body as {
+        name?: string;
+        description?: string;
+        price?: string;
+        stock?:number
+      };
+       if (!adminId) {
+        res.status(400).json({error:'Unathorised '})
+        return
+      }
+      if (!productId){
+        res.status(400).json({error:'Product ID is required'})
+        return
+      }
+      if(!name || !description || !price || !stock){
+        res.status(400).json({error:'At least one field is required to update'})
+        return
+      }
+      const result = await AdminService.editProducts(name,description,price,stock,productId)
+      res.status(200).json({
+        message:'Products updated successfully',
+        result
+      })
+    }catch(error){
+      res.status(500).json({ error: "Internal Server Error" }); 
+    }
+  }
+  static async deleteProduct(req:Request,res:Response){
+    try{
+      const adminId = req.user?.id
+      const productId = req.params.productId as string
+       if (!adminId) {
+        res.status(400).json({error:'Unathorised '})
+        return
+      }
+      if (!productId){
+        res.status(400).json({error:'Product ID is required'})
+        return
+      }
+      const result = await AdminService.deleteProduct(productId)
+      res.status(200).json({
+        message:'Products deleted successfully',
+        result
+      })
+    }catch(error){
+      res.status(500).json({ error: "Internal Server Error" }); 
     }
   }
 }

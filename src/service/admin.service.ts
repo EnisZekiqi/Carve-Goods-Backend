@@ -10,6 +10,7 @@ export class AdminAuthError extends Error {
   constructor(
     message: string,
     public readonly statusCode: number,
+    public readonly clearVerificationCookie = false,
   ) {
     super(message);
     this.name = "AdminAuthError";
@@ -94,7 +95,21 @@ export class AdminService {
 
     const verification = await AdminRepository.findActiveVerification(admin.uuid);
     if (!verification) {
-      throw new AdminAuthError("Invalid or expired verification code.", 401);
+      // The verification row is also filtered out once the attempt limit is
+      // reached. Clear the JWT cookie so the client cannot stay on the OTP
+      // page until the JWT expires.
+      throw new AdminAuthError(
+        "Invalid or expired verification code.",
+        401,
+        true,
+      );
+    }
+    if (verification.attempts >= MAX_OTP_ATTEMPTS) {
+      throw new AdminAuthError(
+        "Too many invalid verification attempts.",
+        429,
+        true,
+      );
     }
 
     const submittedValue = plaintextOtpTesting ? code : this.hashOtp(code);
@@ -104,12 +119,22 @@ export class AdminService {
       submittedHash.length !== storedHash.length ||
       !crypto.timingSafeEqual(submittedHash, storedHash)
     ) {
-      await AdminRepository.recordFailedVerificationAttempt(verification.id);
-      throw new AdminAuthError("Invalid or expired verification code.", 401);
-    }
+      // Use the value returned by the atomic update. The value read above is
+      // stale for the fifth failed attempt because it is still 4 at that
+      // point.
+      const attempts = await AdminRepository.recordFailedVerificationAttempt(
+        verification.id,
+      );
+      const exhausted =
+        attempts === null || attempts >= MAX_OTP_ATTEMPTS;
 
-    if (verification.attempts >= MAX_OTP_ATTEMPTS) {
-      throw new AdminAuthError("Invalid or expired verification code.", 401);
+      throw new AdminAuthError(
+        exhausted
+          ? "Too many invalid verification attempts."
+          : "Invalid or expired verification code.",
+        exhausted ? 429 : 401,
+        exhausted,
+      );
     }
 
     if (!(await AdminRepository.consumeVerification(verification.id))) {
@@ -229,5 +254,24 @@ export class AdminService {
         totalUsers,totalPendingUsers,totalProducts,totalOrders
       }
     }
+  }
+  static async getProducts(page:number,limit:number,search:string){
+    const offset = (page - 1 )*limit
+    const products = await AdminRepository.getAllProducts(offset,limit,search);
+    return {
+      products:products.product,
+      total:products.total,
+      page,
+      limit,
+      totalPages:Math.ceil(products.total / limit)
+    };
+  }
+  static async editProducts(name:string,description:string,price:string,stock:number,productId:string){
+    const product = await AdminRepository.editProduct(name,description,price,stock,productId)
+    return product
+  }
+  static async deleteProduct(productId:string){
+    const product = await AdminRepository.deleteProduct(productId)
+    return product
   }
 }
